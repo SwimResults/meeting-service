@@ -19,7 +19,8 @@ type Meeting struct {
 	Subtitles   []string           `json:"subtitles,omitempty" bson:"subtitles,omitempty"`
 	Warnings    []string           `json:"warnings,omitempty" bson:"warnings,omitempty"`
 	Tags        []string           `json:"tags,omitempty" bson:"tags,omitempty"`
-	State       string             `json:"state,omitempty" bson:"state,omitempty"` // options: HIDDEN; ANNOUNCED; PREPARATION; OPENING; RUNNING; BREAK; PAUSE; FINAL; OVER; ARCHIVED;
+	State       string             `json:"state,omitempty" bson:"state,omitempty"`   // options: HIDDEN; ANNOUNCED; PREPARATION; OPENING; RUNNING; BREAK; PAUSE; FINAL; OVER; ARCHIVED;
+	Course      Course             `json:"course,omitempty" bson:"course,omitempty"` // LCM or SCM; empty = unknown
 	Unpublished bool               `json:"unpublished,omitempty" bson:"unpublished,omitempty"`
 	MeetId      string             `json:"meet_id,omitempty" bson:"meet_id,omitempty"`
 	Data        MeetingData        `json:"data,omitempty" bson:"data,omitempty"`
