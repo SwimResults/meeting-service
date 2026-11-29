@@ -100,6 +100,11 @@ func addMeeting(c *gin.Context) {
 		return
 	}
 
+	if !meeting.Course.IsValid() {
+		c.IndentedJSON(http.StatusBadRequest, gin.H{"message": "course must be LCM or SCM"})
+		return
+	}
+
 	r, err := service.AddMeeting(meeting)
 	if err != nil {
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
@@ -113,6 +118,11 @@ func updateMeeting(c *gin.Context) {
 	var meeting model.Meeting
 	if err := c.BindJSON(&meeting); err != nil {
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+		return
+	}
+
+	if !meeting.Course.IsValid() {
+		c.IndentedJSON(http.StatusBadRequest, gin.H{"message": "course must be LCM or SCM"})
 		return
 	}
 
