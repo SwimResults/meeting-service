@@ -17,10 +17,10 @@ claim. Deleting a meeting removes that group again (groups created by hand are k
 
 | Env | |
 |---|---|
-| `SR_MEETING_KEYCLOAK_URL` | e.g. `https://auth.swimresults.de` |
-| `SR_MEETING_KEYCLOAK_REALM` | `swimresults` |
-| `SR_MEETING_KEYCLOAK_CLIENT_ID` | confidential client with a service account, e.g. `meeting-service-admin` (realm-management roles `manage-users`, `view-users`, `query-groups`) |
-| `SR_MEETING_KEYCLOAK_CLIENT_SECRET` | its secret (never commit it) |
+| `SR_KEYCLOAK_URL` | e.g. `https://auth.swimresults.de` |
+| `SR_KEYCLOAK_REALM` | `swimresults` |
+| `SR_KEYCLOAK_CLIENT_ID` | confidential client with a service account, e.g. `meeting-service-admin` (realm-management roles `manage-users`, `view-users`, `query-groups`) |
+| `SR_KEYCLOAK_CLIENT_SECRET` | its secret (never commit it) |
 
 Without them the service runs as before, but meeting creation answers `503`.
 
