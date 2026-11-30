@@ -25,6 +25,14 @@ type Meeting struct {
 	MeetId      string             `json:"meet_id,omitempty" bson:"meet_id,omitempty"`
 	Data        MeetingData        `json:"data,omitempty" bson:"data,omitempty"`
 	Layout      MeetingLayout      `json:"layout,omitempty" bson:"layout,omitempty"`
-	AddedAt     time.Time          `json:"added_at,omitempty" bson:"added_at,omitempty"`
-	UpdatedAt   time.Time          `json:"updated_at,omitempty" bson:"updated_at,omitempty"`
+
+	// Review by an admin; see approval.go. Empty means approved (meetings from before the review existed).
+	Approval     Approval  `json:"approval,omitempty" bson:"approval,omitempty"`
+	ApprovalNote string    `json:"approval_note,omitempty" bson:"approval_note,omitempty"`
+	ApprovedBy   string    `json:"approved_by,omitempty" bson:"approved_by,omitempty"` // Keycloak sub
+	ApprovedAt   time.Time `json:"approved_at,omitempty" bson:"approved_at,omitempty"`
+	CreatedBy    string    `json:"created_by,omitempty" bson:"created_by,omitempty"` // Keycloak sub, set by the server
+
+	AddedAt   time.Time `json:"added_at,omitempty" bson:"added_at,omitempty"`
+	UpdatedAt time.Time `json:"updated_at,omitempty" bson:"updated_at,omitempty"`
 }

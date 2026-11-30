@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/swimresults/meeting-service/model"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -16,6 +17,83 @@ var meetingCollection *mongo.Collection
 
 func meetingService(database *mongo.Database) {
 	meetingCollection = database.Collection("meeting")
+	ensureMeetIdIndex()
+}
+
+// ensureMeetIdIndex makes meet_id unique (best effort: existing duplicates only produce a log line).
+func ensureMeetIdIndex() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	_, err := meetingCollection.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{"meet_id", 1}},
+		Options: options.Index().
+			SetName("meet_id_unique").
+			SetUnique(true).
+			SetPartialFilterExpression(bson.D{{"meet_id", bson.D{{"$type", "string"}}}}),
+	})
+	if err != nil {
+		fmt.Printf("could not create unique index on meeting.meet_id: %v\n", err)
+	}
+}
+
+// mongoMeetingStore implements meetingStore on the meeting and meeting_series collections.
+type mongoMeetingStore struct{}
+
+func (mongoMeetingStore) document(id primitive.ObjectID) (model.Meeting, bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	var meeting model.Meeting
+	err := meetingCollection.FindOne(ctx, bson.D{{"_id", id}}).Decode(&meeting)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return model.Meeting{}, false, nil
+	}
+	if err != nil {
+		return model.Meeting{}, false, err
+	}
+	return meeting, true, nil
+}
+
+func (mongoMeetingStore) existsMeetId(meetId string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	n, err := meetingCollection.CountDocuments(ctx, bson.D{{"meet_id", meetId}}, options.Count().SetLimit(1))
+	return n > 0, err
+}
+
+func (mongoMeetingStore) seriesExists(id primitive.ObjectID) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	n, err := collection.CountDocuments(ctx, bson.D{{"_id", id}}, options.Count().SetLimit(1))
+	return n > 0, err
+}
+
+func (mongoMeetingStore) maxIteration(seriesId primitive.ObjectID) (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	var meeting model.Meeting
+	err := meetingCollection.FindOne(ctx, bson.D{{"series_id", seriesId}},
+		options.FindOne().SetSort(bson.D{{"iteration", -1}})).Decode(&meeting)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return 0, nil
+	}
+	return meeting.Iteration, err
+}
+
+func (mongoMeetingStore) insert(meeting model.Meeting) (model.Meeting, error) {
+	return AddMeeting(meeting)
+}
+
+func (mongoMeetingStore) replace(meeting model.Meeting) (model.Meeting, error) {
+	return replaceMeeting(meeting)
+}
+
+func (mongoMeetingStore) remove(id primitive.ObjectID) error {
+	return RemoveMeetingById(id)
 }
 
 func getMeetingsByBsonDocument(d primitive.D) ([]model.Meeting, error) {
@@ -160,11 +238,14 @@ func AddMeeting(meeting model.Meeting) (model.Meeting, error) {
 	return GetMeetingById(r.InsertedID.(primitive.ObjectID))
 }
 
-func UpdateMeeting(meeting model.Meeting) (model.Meeting, error) {
+// replaceMeeting stores a full meeting document; use UpdateMeeting for client updates.
+func replaceMeeting(meeting model.Meeting) (model.Meeting, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	meeting.SeriesId = meeting.Series.Identifier
+	if !meeting.Series.Identifier.IsZero() {
+		meeting.SeriesId = meeting.Series.Identifier
+	}
 
 	if !meeting.Location.Identifier.IsZero() {
 		meeting.LocationId = meeting.Location.Identifier
