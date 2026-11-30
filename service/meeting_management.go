@@ -66,12 +66,17 @@ func GetMeetingDocument(id primitive.ObjectID) (model.Meeting, error) {
 
 // CreateMeeting creates a meeting for review: validates it, creates the Keycloak group with the creator, then
 // stores the meeting as PENDING. If storing fails, the group is deleted again.
-func CreateMeeting(ctx context.Context, meeting model.Meeting, creator string) (model.Meeting, error) {
+// iteration: nil = the series' highest iteration + 1, or none if the series has no numbered meetings; otherwise the
+// given value (0 = no iteration), replacing meeting.Iteration.
+func CreateMeeting(ctx context.Context, meeting model.Meeting, iteration *int, creator string) (model.Meeting, error) {
 	if creator == "" {
 		return model.Meeting{}, fmt.Errorf("%w: a user token is required to create a meeting", ErrInvalidMeeting)
 	}
 	if meetingGroups == nil {
 		return model.Meeting{}, ErrGroupsUnavailable
+	}
+	if iteration != nil {
+		meeting.Iteration = *iteration
 	}
 	if err := validateNewMeeting(meeting); err != nil {
 		return model.Meeting{}, err
@@ -93,12 +98,15 @@ func CreateMeeting(ctx context.Context, meeting model.Meeting, creator string) (
 		return model.Meeting{}, fmt.Errorf("%w: %s", ErrMeetIdTaken, meeting.MeetId)
 	}
 
-	if meeting.Iteration <= 0 {
+	if iteration == nil {
 		max, err := store.maxIteration(meeting.Series.Identifier)
 		if err != nil {
 			return model.Meeting{}, err
 		}
-		meeting.Iteration = max + 1
+		meeting.Iteration = 0
+		if max > 0 {
+			meeting.Iteration = max + 1
+		}
 	}
 
 	meeting.Identifier = primitive.NilObjectID
@@ -129,7 +137,7 @@ func CreateIteration(ctx context.Context, source model.Meeting, req dto.MeetingI
 	if source.SeriesId.IsZero() {
 		return model.Meeting{}, fmt.Errorf("%w: source meeting has no series", ErrInvalidMeeting)
 	}
-	return CreateMeeting(ctx, BuildIteration(source, req), creator)
+	return CreateMeeting(ctx, BuildIteration(source, req), req.Iteration, creator)
 }
 
 // BuildIteration copies the meeting document of source for a new iteration: no events, age groups, files or
@@ -152,7 +160,7 @@ func BuildIteration(source model.Meeting, req dto.MeetingIterationRequest) model
 		State:     "ANNOUNCED",
 		Data:      data,
 		Layout:    source.Layout,
-		// Iteration 0: CreateMeeting uses the series' highest iteration + 1.
+		// Iteration: set by CreateMeeting from req.Iteration.
 	}
 }
 
@@ -174,6 +182,9 @@ func UpdateMeeting(meeting model.Meeting) (model.Meeting, error) {
 func ApplyUpdate(stored model.Meeting, incoming model.Meeting) (model.Meeting, error) {
 	if incoming.MeetId != stored.MeetId {
 		return model.Meeting{}, fmt.Errorf("%w: meet_id can't be changed", ErrInvalidMeeting)
+	}
+	if incoming.Iteration < 0 {
+		return model.Meeting{}, fmt.Errorf("%w: iteration can't be negative", ErrInvalidMeeting)
 	}
 	incoming.Approval = stored.Approval
 	incoming.ApprovalNote = stored.ApprovalNote
@@ -233,6 +244,8 @@ func validateNewMeeting(meeting model.Meeting) error {
 		return fmt.Errorf("%w: date_end is before date_start", ErrInvalidMeeting)
 	case !meeting.Course.IsValid():
 		return fmt.Errorf("%w: course must be LCM or SCM", ErrInvalidMeeting)
+	case meeting.Iteration < 0:
+		return fmt.Errorf("%w: iteration can't be negative", ErrInvalidMeeting)
 	}
 	return nil
 }

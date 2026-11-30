@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -125,7 +126,7 @@ func TestCreateMeeting(t *testing.T) {
 	m.ApprovedBy = "someone"
 	m.CreatedBy = "someone"
 
-	created, err := CreateMeeting(context.Background(), m, "user-1")
+	created, err := CreateMeeting(context.Background(), m, nil, "user-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,13 +144,63 @@ func TestCreateMeeting(t *testing.T) {
 	}
 }
 
-func TestCreateMeetingKeepsGivenIteration(t *testing.T) {
+func intPtr(v int) *int { return &v }
+
+func TestCreateMeetingIteration(t *testing.T) {
+	cases := []struct {
+		name      string
+		bodyValue int // meeting.Iteration from the body; only used when given is nil
+		given     *int
+		want      int
+	}{
+		{"absent: series max + 1", 0, nil, 9},
+		{"absent ignores a stray body value", 3, nil, 9},
+		{"given", 0, intPtr(3), 3},
+		{"given 0: no iteration", 5, intPtr(0), 0},
+	}
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, series := setup(t) // series has iterations 7 and 8
+			m := newMeeting(series, fmt.Sprintf("IT%d", i+100))
+			m.Iteration = tc.bodyValue
+			created, err := CreateMeeting(context.Background(), m, tc.given, "u")
+			if err != nil || created.Iteration != tc.want {
+				t.Fatalf("iteration = %d, err = %v, want %d", created.Iteration, err, tc.want)
+			}
+		})
+	}
+
 	_, _, series := setup(t)
-	m := newMeeting(series, "IESC26")
-	m.Iteration = 3
-	created, err := CreateMeeting(context.Background(), m, "user-1")
-	if err != nil || created.Iteration != 3 {
-		t.Fatalf("iteration = %d, err = %v", created.Iteration, err)
+	_, err := CreateMeeting(context.Background(), newMeeting(series, "NEG26"), intPtr(-1), "u")
+	if !errors.Is(err, ErrInvalidMeeting) {
+		t.Errorf("negative iteration: err = %v", err)
+	}
+}
+
+func TestCreateMeetingInUnnumberedSeriesHasNoIteration(t *testing.T) {
+	s, _, _ := setup(t)
+	fresh := primitive.NewObjectID()
+	s.series[fresh] = true
+	created, err := CreateMeeting(context.Background(), newMeeting(fresh, "NEW26"), nil, "u")
+	if err != nil || created.Iteration != 0 {
+		t.Fatalf("iteration = %d, err = %v, want 0 (series without numbers)", created.Iteration, err)
+	}
+}
+
+func TestCreateIterationNumbering(t *testing.T) {
+	_, _, series := setup(t)
+	source := newMeeting(series, "IESC25")
+	source.SeriesId = series
+	source.Iteration = 8
+	start := time.Date(2027, 6, 12, 9, 0, 0, 0, time.UTC)
+
+	auto, err := CreateIteration(context.Background(), source, dto.MeetingIterationRequest{MeetId: "IESC27", DateStart: start, DateEnd: start}, "u")
+	if err != nil || auto.Iteration != 9 {
+		t.Fatalf("auto: iteration = %d, err = %v", auto.Iteration, err)
+	}
+	none, err := CreateIteration(context.Background(), source, dto.MeetingIterationRequest{MeetId: "IESC28", DateStart: start, DateEnd: start, Iteration: intPtr(0)}, "u")
+	if err != nil || none.Iteration != 0 {
+		t.Fatalf("none: iteration = %d, err = %v", none.Iteration, err)
 	}
 }
 
@@ -181,7 +232,7 @@ func TestCreateMeetingRejects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, g := store.(*fakeStore), meetingGroups.(*fakeGroups)
 			before := len(s.inserted)
-			_, err := CreateMeeting(context.Background(), tc.meeting, tc.creator)
+			_, err := CreateMeeting(context.Background(), tc.meeting, nil, tc.creator)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
@@ -195,7 +246,7 @@ func TestCreateMeetingRejects(t *testing.T) {
 func TestCreateMeetingWithoutKeycloak(t *testing.T) {
 	s, _, series := setup(t)
 	meetingGroups = nil
-	_, err := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), "u")
+	_, err := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), nil, "u")
 	if !errors.Is(err, ErrGroupsUnavailable) || len(s.inserted) != 0 {
 		t.Fatalf("err = %v, inserted = %d", err, len(s.inserted))
 	}
@@ -204,7 +255,7 @@ func TestCreateMeetingWithoutKeycloak(t *testing.T) {
 func TestCreateMeetingGroupFailureStoresNothing(t *testing.T) {
 	s, g, series := setup(t)
 	g.createErr = ErrMeetIdTaken
-	_, err := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), "u")
+	_, err := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), nil, "u")
 	if !errors.Is(err, ErrMeetIdTaken) || len(s.inserted) != 0 {
 		t.Fatalf("err = %v, inserted = %d", err, len(s.inserted))
 	}
@@ -213,7 +264,7 @@ func TestCreateMeetingGroupFailureStoresNothing(t *testing.T) {
 func TestCreateMeetingRollsBackGroup(t *testing.T) {
 	s, g, series := setup(t)
 	s.insertErr = errors.New("mongo down")
-	_, err := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), "u")
+	_, err := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), nil, "u")
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -281,6 +332,17 @@ func TestCreateIterationNeedsSeries(t *testing.T) {
 	}
 }
 
+func TestApplyUpdateRejectsNegativeIteration(t *testing.T) {
+	stored := model.Meeting{MeetId: "BGF26", Iteration: 4}
+	if _, err := ApplyUpdate(stored, model.Meeting{MeetId: "BGF26", Iteration: -2}); !errors.Is(err, ErrInvalidMeeting) {
+		t.Errorf("err = %v", err)
+	}
+	updated, err := ApplyUpdate(stored, model.Meeting{MeetId: "BGF26"})
+	if err != nil || updated.Iteration != 0 {
+		t.Errorf("clearing the iteration: %d, %v", updated.Iteration, err)
+	}
+}
+
 func TestApplyUpdate(t *testing.T) {
 	series := primitive.NewObjectID()
 	added := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -322,7 +384,7 @@ func TestApplyUpdate(t *testing.T) {
 
 func TestSetApproval(t *testing.T) {
 	s, _, series := setup(t)
-	created, err := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), "u")
+	created, err := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), nil, "u")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +413,7 @@ func TestSetApproval(t *testing.T) {
 
 func TestDeleteMeeting(t *testing.T) {
 	s, g, series := setup(t)
-	created, _ := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), "u")
+	created, _ := CreateMeeting(context.Background(), newMeeting(series, "NEW26"), nil, "u")
 
 	if err := DeleteMeeting(context.Background(), created); err != nil {
 		t.Fatal(err)

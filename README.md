@@ -9,7 +9,11 @@
 
 Managers create meetings (`POST /meeting`, `POST /meeting/iteration/:id`); admins approve them
 (`PUT /meeting/approval/:id`). A new meeting is `PENDING` and only visible to admins, its managers and service-key
-callers until it is approved. Routes, permissions and schemas: `swimresults-api/specs/meeting.yaml`.
+callers until it is approved. An admin can revoke the approval at any time (`REJECTED`, with a note). Routes,
+permissions and schemas: `swimresults-api/specs/meeting.yaml`.
+
+Iteration numbers are optional: without an `iteration` field in the body, a new meeting gets the series' highest
+iteration + 1, or none if no meeting of the series is numbered; `"iteration": 0` means no number.
 
 On creation the service creates the Keycloak group `/manager/events/<meet_id>` (attributes `meeting`,
 `sr_created_by`) and adds the creator; the `manager` client scope puts the group name into the token `events`
