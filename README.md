@@ -5,6 +5,29 @@
 - ?dashboard layout
 - ?provides Files (protocols, report, starting list...)
 
+## Meeting creation and review
+
+Managers create meetings (`POST /meeting`, `POST /meeting/iteration/:id`); admins approve them
+(`PUT /meeting/approval/:id`). A new meeting is `PENDING` and only visible to admins, its managers and service-key
+callers until it is approved. An admin can revoke the approval at any time (`REJECTED`, with a note). Routes,
+permissions and schemas: `swimresults-api/specs/meeting.yaml`.
+
+Iteration numbers are optional: without an `iteration` field in the body, a new meeting gets the series' highest
+iteration + 1, or none if no meeting of the series is numbered; `"iteration": 0` means no number.
+
+On creation the service creates the Keycloak group `/manager/events/<meet_id>` (attributes `meeting`,
+`sr_created_by`) and adds the creator; the `manager` client scope puts the group name into the token `events`
+claim. Deleting a meeting removes that group again (groups created by hand are kept).
+
+| Env | |
+|---|---|
+| `SR_KEYCLOAK_URL` | e.g. `https://auth.swimresults.de` |
+| `SR_KEYCLOAK_REALM` | `swimresults` |
+| `SR_KEYCLOAK_CLIENT_ID` | confidential client with a service account, e.g. `meeting-service-admin` (realm-management roles `manage-users`, `view-users`, `query-groups`) |
+| `SR_KEYCLOAK_CLIENT_SECRET` | its secret (never commit it) |
+
+Without them the service runs as before, but meeting creation answers `503`.
+
 ## Endpoints
 
     [GIN-debug] GET    /meeting                  --> github.com/swimresults/meeting-service/controller.getMeetings (3 handlers)
@@ -14,6 +37,9 @@
     [GIN-debug] DELETE /meeting/:id              --> github.com/swimresults/meeting-service/controller.removeMeeting (3 handlers)
     [GIN-debug] POST   /meeting                  --> github.com/swimresults/meeting-service/controller.addMeeting (3 handlers)
     [GIN-debug] PUT    /meeting                  --> github.com/swimresults/meeting-service/controller.updateMeeting (3 handlers)
+    [GIN-debug] GET    /meeting/manage           --> github.com/swimresults/meeting-service/controller.getManageableMeetings (3 handlers)
+    [GIN-debug] POST   /meeting/iteration/:id    --> github.com/swimresults/meeting-service/controller.addMeetingIteration (3 handlers)
+    [GIN-debug] PUT    /meeting/approval/:id     --> github.com/swimresults/meeting-service/controller.setMeetingApproval (3 handlers)
     [GIN-debug] GET    /meeting_series           --> github.com/swimresults/meeting-service/controller.getMeetingSeries (3 handlers)
     [GIN-debug] GET    /meeting_series/:id       --> github.com/swimresults/meeting-service/controller.getMeetingSeriesById (3 handlers)
     [GIN-debug] DELETE /meeting_series/:id       --> github.com/swimresults/meeting-service/controller.removeMeetingSeries (3 handlers)
