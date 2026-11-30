@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -150,19 +151,36 @@ func removeMeeting(c *gin.Context) {
 }
 
 func addMeeting(c *gin.Context) {
+	body, err := c.GetRawData()
+	if err != nil {
+		c.IndentedJSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
 	var meeting model.Meeting
-	if err := c.BindJSON(&meeting); err != nil {
+	if err := json.Unmarshal(body, &meeting); err != nil {
 		c.IndentedJSON(http.StatusBadRequest, gin.H{"message": err.Error()})
 		return
 	}
 
-	r, err := service.CreateMeeting(c.Request.Context(), meeting, security.GetUserID(c))
+	r, err := service.CreateMeeting(c.Request.Context(), meeting, givenIteration(body), security.GetUserID(c))
 	if err != nil {
 		respondManagementError(c, err)
 		return
 	}
 
 	c.IndentedJSON(http.StatusOK, r)
+}
+
+// givenIteration returns the body's `iteration` if the field is present (also 0 = no iteration), else nil: the service
+// then numbers the meeting after the series' highest iteration.
+func givenIteration(body []byte) *int {
+	var probe struct {
+		Iteration *int `json:"iteration"`
+	}
+	if json.Unmarshal(body, &probe) != nil {
+		return nil
+	}
+	return probe.Iteration
 }
 
 func addMeetingIteration(c *gin.Context) {
