@@ -56,7 +56,7 @@ func Run() {
 	}
 }
 
-// configureMeetingGroups enables meeting creation when SR_MEETING_KEYCLOAK_{URL,REALM,CLIENT_ID,CLIENT_SECRET}
+// configureMeetingGroups enables meeting creation when SR_KEYCLOAK_{URL,REALM,CLIENT_ID,CLIENT_SECRET}
 // are set. Without them the service runs as before and the creation routes answer 503.
 func configureMeetingGroups() {
 	cfg, err := keycloak.ConfigFromEnv("SR_KEYCLOAK")
