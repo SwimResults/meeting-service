@@ -22,6 +22,7 @@ func Init(c *mongo.Client) {
 	fileService(database)
 	ageGroupService(database)
 	incidentService(database)
+	meetingSettingsService(database)
 }
 
 func PingDatabase() bool {
