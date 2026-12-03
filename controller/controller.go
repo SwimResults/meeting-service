@@ -46,6 +46,7 @@ func Run() {
 	fileController()
 	ageGroupController()
 	incidentController()
+	meetingSettingsController()
 
 	router.GET("/actuator", actuator)
 

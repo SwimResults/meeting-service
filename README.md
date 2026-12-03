@@ -28,6 +28,23 @@ claim. Deleting a meeting removes that group again (groups created by hand are k
 
 Without them the service runs as before, but meeting creation answers `503`.
 
+## Meeting settings
+
+Versioned settings documents per meeting and kind (collection `meeting_settings`, unique on `(meeting, kind)`), e.g.
+the Manager's start list rules (`lineup-rules`) and display profiles (`display`). The service stores `data` (any JSON
+object, ≤ 8 MB) as an opaque string and never interprets it. Only admins and the meeting's managers (and service-key
+callers) can read or write them.
+
+| Route | |
+|---|---|
+| `GET /meeting/meet/:meet_id/settings` | `[{kind, version, updated_at, updated_by}]`, without `data` (for polling) |
+| `GET /meeting/meet/:meet_id/settings/:kind` | the document; `404` if none |
+| `PUT /meeting/meet/:meet_id/settings/:kind` | body `{version, data}` with the version the client last saw (`0` = new) → stored document with `version + 1`; otherwise `409 {message, current}` |
+| `DELETE /meeting/meet/:meet_id/settings/:kind` | `204`; `404` if none |
+
+`kind` matches `^[a-z0-9-]{1,40}$`; `updated_by` is the token's user id (`service` for service-key calls).
+`SR_TEST_MONGO_URI=mongodb://localhost:27017 go test ./service/` also runs the store test against a real MongoDB.
+
 ## Endpoints
 
     [GIN-debug] GET    /meeting                  --> github.com/swimresults/meeting-service/controller.getMeetings (3 handlers)
