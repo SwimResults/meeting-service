@@ -30,6 +30,7 @@ func Run() {
 	})
 
 	configureMeetingGroups()
+	configureFileUploads()
 
 	p := ginprometheus.NewWithConfig(ginprometheus.Config{
 		Subsystem: "gin",
@@ -44,6 +45,7 @@ func Run() {
 	styleController()
 	eventController()
 	fileController()
+	fileManagementController()
 	ageGroupController()
 	incidentController()
 	meetingSettingsController()
@@ -70,6 +72,21 @@ func configureMeetingGroups() {
 		}
 	}
 	fmt.Printf("meeting creation disabled: %v\n", err)
+}
+
+// configureFileUploads enables uploads into the files volume when SR_MEETING_FILES_DIR is set (the directory the
+// DownloadPage serves). Without it the upload route answers 503; the file list itself works as before.
+func configureFileUploads() {
+	dir := os.Getenv("SR_MEETING_FILES_DIR")
+	if err := service.SetFilesDir(dir); err != nil {
+		fmt.Printf("file uploads disabled: %v\n", err)
+		return
+	}
+	if dir == "" {
+		fmt.Println("file uploads disabled: SR_MEETING_FILES_DIR is not set")
+		return
+	}
+	fmt.Println("file uploads enabled (" + dir + ")")
 }
 
 func actuator(c *gin.Context) {

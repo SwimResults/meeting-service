@@ -137,23 +137,14 @@ func IncrementDownloads(path string) (bool, error) {
 		path = "/" + path
 	}
 	fmt.Printf("Incrementing downloads on file: '%s'\n", path)
-	files, err := getFilesByBsonDocument(bson.D{{"path", path}})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// $inc instead of read-modify-replace: concurrent downloads and edits in the Manager don't overwrite each other
+	r, err := fileCollection.UpdateOne(ctx, bson.D{{"path", path}}, bson.D{{"$inc", bson.D{{"downloads", 1}}}})
 	if err != nil {
 		return false, err
 	}
-
-	if len(files) < 1 {
-		return false, nil
-	}
-
-	var file model.StorageFile
-	file = files[0]
-	file.Downloads++
-
-	_, err = UpdateFile(file)
-	if err != nil {
-		return true, err
-	}
-
-	return true, nil
+	return r.MatchedCount > 0, nil
 }

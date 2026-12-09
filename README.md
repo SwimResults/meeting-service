@@ -45,6 +45,34 @@ callers) can read or write them.
 `kind` matches `^[a-z0-9-]{1,40}$`; `updated_by` is the token's user id (`service` for service-key calls).
 `SR_TEST_MONGO_URI=mongodb://localhost:27017 go test ./service/` also runs the store test against a real MongoDB.
 
+## Files of a meeting
+
+`file` records are the meeting's file list in the apps (`GET /file/meeting/list/:meet_id`, public: records with
+`in_file_list`). A record points at a file on the download server (`path`, served by the DownloadPage at
+`https://download.swimresults.de<path>`) or at an external `url` (the apps prefer `url`). `name` is a translation key
+in the apps (`MEETING_INFO`, `START_LIST`, `RESULTS_LIST`, …); any other name is shown as written (WebApplication).
+`existing = false` lists the file greyed out ("announced, not available yet").
+
+The meeting's organisers manage the list in the ManagerApplication through these routes (permission `meeting`: admins
+and the meeting's managers; the file must belong to the meeting):
+
+| Route | |
+|---|---|
+| `GET /file/meet/:meet_id` | all files of the meeting, also those not in the list |
+| `POST /file/meet/:meet_id` | create a record (JSON `StorageFile`; id, meeting and `downloads` are set by the service) |
+| `PUT /file/meet/:meet_id/:id` | change name, path, url, extension, `in_file_list`, `hidden`, `existing`, `ordering`; `downloads` and `added_at` stay |
+| `DELETE /file/meet/:meet_id/:id` | delete the record and its uploaded file, `204` |
+| `POST /file/meet/:meet_id/:id/upload` | multipart field `file` (≤ 50 MB): store it, set `path`, `extension`, `existing = true` and clear `url` |
+
+Uploads go to `$SR_MEETING_FILES_DIR/<meet_id>/uploads/<id>/<name>` (the files volume the DownloadPage serves); the
+name is reduced to `[A-Za-z0-9._-]` (umlauts transliterated) so it works unencoded in every app. Allowed types:
+documents (pdf, txt, csv, doc/x, xls/x, ppt/x, odt/ods/odp, rtf), timing data (dsv6/7/8, dsv8z, lef, lxf), zip and
+images (jpg, png, webp, gif); HTML content is rejected whatever the extension. A new upload replaces the record's
+previous one; the service never deletes files outside the record's own upload directory. Without
+`SR_MEETING_FILES_DIR` the upload answers `503` and everything else works.
+
+The older routes `POST|PUT /file`, `DELETE /file/:id` (permission `manager`, any meeting) are unchanged.
+
 ## Endpoints
 
     [GIN-debug] GET    /meeting                  --> github.com/swimresults/meeting-service/controller.getMeetings (3 handlers)
