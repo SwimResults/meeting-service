@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +13,7 @@ import (
 	"github.com/swimresults/meeting-service/service"
 )
 
-// Registering the new routes next to the old /file routes must not make gin panic (wildcard conflicts).
+// Registering all file routes must not make gin panic (wildcard conflicts between /file/:id and /file/meet/...).
 func TestFileRoutesRegister(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	defer func() {
@@ -24,8 +25,22 @@ func TestFileRoutesRegister(t *testing.T) {
 	router = gin.New()
 	defer func() { router = saved }()
 	fileController()
-	fileManagementController()
+
+	var writes []string
+	for _, r := range router.Routes() {
+		if r.Method != "GET" && !strings.HasPrefix(r.Path, "/file/meet/") && r.Path != "/file/increment" {
+			writes = append(writes, r.Method+" "+r.Path)
+		}
+	}
+	if len(writes) > 0 {
+		t.Errorf("unexpected write routes outside /file/meet/: %v", writes)
+	}
 }
+
+type nopStore struct{}
+
+func (nopStore) Put(string, int64, io.Reader) error { return nil }
+func (nopStore) Prune(string, string) error         { return nil }
 
 func multipartBody(t *testing.T, field string, name string, content string) (*bytes.Buffer, string) {
 	t.Helper()
@@ -81,13 +96,11 @@ func TestFileManagementValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		if tc.uploadsOn {
-			if err := service.SetFilesDir(t.TempDir()); err != nil {
-				t.Fatal(err)
-			}
+			service.SetFileStore(nopStore{})
 		} else {
-			_ = service.SetFilesDir("")
+			service.SetFileStore(nil)
 		}
-		var body *bytes.Buffer = tc.body
+		body := tc.body
 		if body == nil {
 			body = &bytes.Buffer{}
 		}
@@ -101,5 +114,5 @@ func TestFileManagementValidation(t *testing.T) {
 			t.Errorf("%s: status %d, want %d (%s)", tc.name, w.Code, tc.want, truncate(w.Body.String()))
 		}
 	}
-	_ = service.SetFilesDir("")
+	service.SetFileStore(nil)
 }

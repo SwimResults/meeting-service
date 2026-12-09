@@ -64,14 +64,22 @@ and the meeting's managers; the file must belong to the meeting):
 | `DELETE /file/meet/:meet_id/:id` | delete the record and its uploaded file, `204` |
 | `POST /file/meet/:meet_id/:id/upload` | multipart field `file` (≤ 50 MB): store it, set `path`, `extension`, `existing = true` and clear `url` |
 
-Uploads go to `$SR_MEETING_FILES_DIR/<meet_id>/uploads/<id>/<name>` (the files volume the DownloadPage serves); the
-name is reduced to `[A-Za-z0-9._-]` (umlauts transliterated) so it works unencoded in every app. Allowed types:
-documents (pdf, txt, csv, doc/x, xls/x, ppt/x, odt/ods/odp, rtf), timing data (dsv6/7/8, dsv8z, lef, lxf), zip and
-images (jpg, png, webp, gif); HTML content is rejected whatever the extension. A new upload replaces the record's
-previous one; the service never deletes files outside the record's own upload directory. Without
-`SR_MEETING_FILES_DIR` the upload answers `503` and everything else works.
+Uploaded files are stored by the **DownloadPage** (the only service with the files volume), so this service needs
+no volume and can run on any host: it checks permission, type (allowlist: documents, dsv6/7/8, dsv8z, lef, lxf, zip,
+images; HTML content rejected whatever the extension), size and name, then sends the file to the DownloadPage's
+internal store (`PUT|DELETE _internal/files.php`, service key). Files land at `/uploads/<meet_id>/<id>/<name>`; the
+name is reduced to `[A-Za-z0-9._-]` (umlauts transliterated) so it works unencoded in every app. A new upload
+replaces the record's previous one; files from SFTP or imports are never touched.
 
-The older routes `POST|PUT /file`, `DELETE /file/:id` (permission `manager`, any meeting) are unchanged.
+| Env | |
+|---|---|
+| `SR_MEETING_DOWNLOAD_URL` | the DownloadPage on the internal network, e.g. `http://sr_web_productive_download/` |
+| `SR_SERVICE_KEY` | sent to the DownloadPage (must be one of its `SR_UPLOAD_KEYS`) |
+
+Without them the upload route answers `503`; a DownloadPage that can't be reached gives `502`. Everything else works.
+
+The public reads (`GET /file...`) and `POST /file/increment` (DownloadPage, service key) are unchanged. The old
+`POST|PUT /file` and `DELETE /file/:id` (any manager, any meeting) are removed.
 
 ## Endpoints
 

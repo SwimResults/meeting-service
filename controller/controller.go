@@ -45,7 +45,6 @@ func Run() {
 	styleController()
 	eventController()
 	fileController()
-	fileManagementController()
 	ageGroupController()
 	incidentController()
 	meetingSettingsController()
@@ -74,19 +73,18 @@ func configureMeetingGroups() {
 	fmt.Printf("meeting creation disabled: %v\n", err)
 }
 
-// configureFileUploads enables uploads into the files volume when SR_MEETING_FILES_DIR is set (the directory the
-// DownloadPage serves). Without it the upload route answers 503; the file list itself works as before.
+// configureFileUploads enables uploads when SR_MEETING_DOWNLOAD_URL (the DownloadPage, reached over the internal
+// network, e.g. http://sr_web_productive_download/) and SR_SERVICE_KEY are set. The DownloadPage stores the files;
+// this service needs no volume. Without them the upload route answers 503; the file list itself works as before.
 func configureFileUploads() {
-	dir := os.Getenv("SR_MEETING_FILES_DIR")
-	if err := service.SetFilesDir(dir); err != nil {
-		fmt.Printf("file uploads disabled: %v\n", err)
+	downloadUrl := os.Getenv("SR_MEETING_DOWNLOAD_URL")
+	serviceKey := os.Getenv("SR_SERVICE_KEY")
+	if downloadUrl == "" || serviceKey == "" {
+		fmt.Println("file uploads disabled: SR_MEETING_DOWNLOAD_URL or SR_SERVICE_KEY is not set")
 		return
 	}
-	if dir == "" {
-		fmt.Println("file uploads disabled: SR_MEETING_FILES_DIR is not set")
-		return
-	}
-	fmt.Println("file uploads enabled (" + dir + ")")
+	service.SetFileStore(service.NewDownloadPageStore(downloadUrl, serviceKey))
+	fmt.Println("file uploads enabled (stored by the DownloadPage at " + downloadUrl + ")")
 }
 
 func actuator(c *gin.Context) {
