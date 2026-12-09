@@ -45,6 +45,42 @@ callers) can read or write them.
 `kind` matches `^[a-z0-9-]{1,40}$`; `updated_by` is the token's user id (`service` for service-key calls).
 `SR_TEST_MONGO_URI=mongodb://localhost:27017 go test ./service/` also runs the store test against a real MongoDB.
 
+## Files of a meeting
+
+`file` records are the meeting's file list in the apps (`GET /file/meeting/list/:meet_id`, public: records with
+`in_file_list`). A record points at a file on the download server (`path`, served by the DownloadPage at
+`https://download.swimresults.de<path>`) or at an external `url` (the apps prefer `url`). `name` is a translation key
+in the apps (`MEETING_INFO`, `START_LIST`, `RESULTS_LIST`, …); any other name is shown as written (WebApplication).
+`existing = false` lists the file greyed out ("announced, not available yet").
+
+The meeting's organisers manage the list in the ManagerApplication through these routes (permission `meeting`: admins
+and the meeting's managers; the file must belong to the meeting):
+
+| Route | |
+|---|---|
+| `GET /file/meet/:meet_id` | all files of the meeting, also those not in the list |
+| `POST /file/meet/:meet_id` | create a record (JSON `StorageFile`; id, meeting and `downloads` are set by the service) |
+| `PUT /file/meet/:meet_id/:id` | change name, path, url, extension, `in_file_list`, `hidden`, `existing`, `ordering`; `downloads` and `added_at` stay |
+| `DELETE /file/meet/:meet_id/:id` | delete the record and its uploaded file, `204` |
+| `POST /file/meet/:meet_id/:id/upload` | multipart field `file` (≤ 50 MB): store it, set `path`, `extension`, `existing = true` and clear `url` |
+
+Uploaded files are stored by the **DownloadPage** (the only service with the files volume), so this service needs
+no volume and can run on any host: it checks permission, type (allowlist: documents, dsv6/7/8, dsv8z, lef, lxf, zip,
+images; HTML content rejected whatever the extension), size and name, then sends the file to the DownloadPage's
+internal store (`PUT|DELETE _internal/files.php`, service key). Files land at `/uploads/<meet_id>/<id>/<name>`; the
+name is reduced to `[A-Za-z0-9._-]` (umlauts transliterated) so it works unencoded in every app. A new upload
+replaces the record's previous one; files from SFTP or imports are never touched.
+
+| Env | |
+|---|---|
+| `SR_MEETING_DOWNLOAD_URL` | the DownloadPage on the internal network, e.g. `http://sr_web_productive_download/` |
+| `SR_SERVICE_KEY` | sent to the DownloadPage (must be one of its `SR_UPLOAD_KEYS`) |
+
+Without them the upload route answers `503`; a DownloadPage that can't be reached gives `502`. Everything else works.
+
+The public reads (`GET /file...`) and `POST /file/increment` (DownloadPage, service key) are unchanged. The old
+`POST|PUT /file` and `DELETE /file/:id` (any manager, any meeting) are removed.
+
 ## Endpoints
 
     [GIN-debug] GET    /meeting                  --> github.com/swimresults/meeting-service/controller.getMeetings (3 handlers)

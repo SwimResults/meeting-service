@@ -30,6 +30,7 @@ func Run() {
 	})
 
 	configureMeetingGroups()
+	configureFileUploads()
 
 	p := ginprometheus.NewWithConfig(ginprometheus.Config{
 		Subsystem: "gin",
@@ -70,6 +71,20 @@ func configureMeetingGroups() {
 		}
 	}
 	fmt.Printf("meeting creation disabled: %v\n", err)
+}
+
+// configureFileUploads enables uploads when SR_MEETING_DOWNLOAD_URL (the DownloadPage, reached over the internal
+// network, e.g. http://sr_web_productive_download/) and SR_SERVICE_KEY are set. The DownloadPage stores the files;
+// this service needs no volume. Without them the upload route answers 503; the file list itself works as before.
+func configureFileUploads() {
+	downloadUrl := os.Getenv("SR_MEETING_DOWNLOAD_URL")
+	serviceKey := os.Getenv("SR_SERVICE_KEY")
+	if downloadUrl == "" || serviceKey == "" {
+		fmt.Println("file uploads disabled: SR_MEETING_DOWNLOAD_URL or SR_SERVICE_KEY is not set")
+		return
+	}
+	service.SetFileStore(service.NewDownloadPageStore(downloadUrl, serviceKey))
+	fmt.Println("file uploads enabled (stored by the DownloadPage at " + downloadUrl + ")")
 }
 
 func actuator(c *gin.Context) {
