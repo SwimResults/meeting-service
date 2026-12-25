@@ -23,7 +23,7 @@ func eventController() {
 
 	security.Route(router, "POST", "/event", security.PermissionManager, addEvent)
 	security.Route(router, "POST", "/event/import", security.PermissionAdmin, importEvent)
-	security.Route(router, "POST", "/event/meet/:meet_id/event/:event_id/certification", security.PermissionManager, updateEventCertification)
+	security.Route(router, "POST", "/event/meet/:meet_id/event/:event_id/certification", security.PermissionMeeting, updateEventCertification)
 
 	security.Route(router, "DELETE", "/event/:id", security.PermissionManager, removeEvent)
 	security.Route(router, "PUT", "/event", security.PermissionManager, updateEvent)
@@ -136,7 +136,16 @@ func removeEvent(c *gin.Context) {
 		return
 	}
 
-	err := service.RemoveEventById(id)
+	stored, err := service.GetEventById(id)
+	if err != nil {
+		c.IndentedJSON(http.StatusNotFound, gin.H{"message": err.Error()})
+		return
+	}
+	if !requireMeetingAccess(c, stored.Meeting) {
+		return
+	}
+
+	err = service.RemoveEventById(id)
 	if err != nil {
 		c.IndentedJSON(http.StatusNotFound, gin.H{"message": err.Error()})
 		return
@@ -173,6 +182,10 @@ func addEvent(c *gin.Context) {
 		return
 	}
 
+	if !requireMeetingAccess(c, event.Meeting) {
+		return
+	}
+
 	r, err := service.AddEvent(event)
 	if err != nil {
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
@@ -186,6 +199,19 @@ func updateEvent(c *gin.Context) {
 	var event model.Event
 	if err := c.BindJSON(&event); err != nil {
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+		return
+	}
+
+	if !requireMeetingAccess(c, event.Meeting) {
+		return
+	}
+
+	stored, err := service.GetEventById(event.Identifier)
+	if err != nil {
+		c.IndentedJSON(http.StatusNotFound, gin.H{"message": err.Error()})
+		return
+	}
+	if !requireMeetingAccess(c, stored.Meeting) {
 		return
 	}
 
