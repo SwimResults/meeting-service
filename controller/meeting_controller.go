@@ -223,6 +223,10 @@ func updateMeeting(c *gin.Context) {
 		return
 	}
 
+	if !requireMeetingAccess(c, meeting.MeetId) {
+		return
+	}
+
 	r, err := service.UpdateMeeting(meeting)
 	if err != nil {
 		respondManagementError(c, err)
