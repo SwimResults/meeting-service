@@ -19,7 +19,7 @@ func incidentController() {
 	security.Route(router, "POST", "/incident", security.PermissionManager, addIncident)
 	security.Route(router, "PUT", "/incident", security.PermissionManager, updateIncident)
 
-	security.Route(router, "POST", "/incident/meet/:meet_id/change_date", security.PermissionManager, updateIncidentDatesByMeeting)
+	security.Route(router, "POST", "/incident/meet/:meet_id/change_date", security.PermissionMeeting, updateIncidentDatesByMeeting)
 }
 
 func getIncidentByMeeting(c *gin.Context) {
@@ -60,7 +60,16 @@ func removeIncident(c *gin.Context) {
 		return
 	}
 
-	err := service.RemoveIncidentById(id)
+	stored, err := service.GetIncidentById(id)
+	if err != nil {
+		c.IndentedJSON(http.StatusNotFound, gin.H{"message": err.Error()})
+		return
+	}
+	if !requireMeetingAccess(c, stored.Meeting) {
+		return
+	}
+
+	err = service.RemoveIncidentById(id)
 	if err != nil {
 		c.IndentedJSON(http.StatusNotFound, gin.H{"message": err.Error()})
 		return
@@ -73,6 +82,10 @@ func addIncident(c *gin.Context) {
 	var incident model.Incident
 	if err := c.BindJSON(&incident); err != nil {
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+		return
+	}
+
+	if !requireMeetingAccess(c, incident.Meeting) {
 		return
 	}
 
@@ -89,6 +102,19 @@ func updateIncident(c *gin.Context) {
 	var incident model.Incident
 	if err := c.BindJSON(&incident); err != nil {
 		c.IndentedJSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+		return
+	}
+
+	if !requireMeetingAccess(c, incident.Meeting) {
+		return
+	}
+
+	stored, err := service.GetIncidentById(incident.Identifier)
+	if err != nil {
+		c.IndentedJSON(http.StatusNotFound, gin.H{"message": err.Error()})
+		return
+	}
+	if !requireMeetingAccess(c, stored.Meeting) {
 		return
 	}
 

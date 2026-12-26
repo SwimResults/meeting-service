@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"github.com/swimresults/meeting-service/model"
 	"github.com/swimresults/service-core/security"
@@ -50,4 +52,15 @@ func callerSeesMeeting(c *gin.Context, meeting model.Meeting) bool {
 	}
 	claims, _ := security.OptionalClaims(c)
 	return canSeeMeeting(meeting, security.IsServiceRequest(c), claims)
+}
+
+// requireMeetingAccess is for routes that only know the meeting after reading the body or the stored document. Service
+// requests, admins and managers of the meeting pass; everybody else gets a 403 and false.
+func requireMeetingAccess(c *gin.Context, meetId string) bool {
+	claims := security.GetKeycloakClaims(c)
+	if security.IsServiceRequest(c) || security.IsAdmin(claims) || security.CanAccessMeeting(claims, meetId) {
+		return true
+	}
+	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"message": "insufficient permissions for this meeting"})
+	return false
 }
